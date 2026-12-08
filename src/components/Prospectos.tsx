@@ -249,7 +249,11 @@ export default function Prospectos({ currentUser, users, sessions, participants,
     () => filteredProspects.filter((prospect) => lastFiveDays.includes(prospect.fecha_registro)),
     [filteredProspects, lastFiveDays],
   );
-  const sales = ojtProspects.filter((prospect) => isSaleStatus(prospect.estado)).length;
+  const sales = ojtProspects.reduce((total, prospect) => {
+    if (!isSaleStatus(prospect.estado)) return total;
+    const quantity = Number(prospect.cantidad_productos);
+    return total + (Number.isFinite(quantity) && quantity > 0 ? quantity : 1);
+  }, 0);
   const conversion = ojtProspects.length > 0 ? Math.round((sales / ojtProspects.length) * 100) : 0;
   const dailyData = useMemo(() => prospectComparison(
     filteredProspects,
