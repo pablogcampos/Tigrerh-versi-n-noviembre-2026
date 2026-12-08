@@ -26,7 +26,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { campaignKey, prospectComparison, filterProspectRecords } from '../utils/prospectMetrics';
+import { campaignKey, prospectComparison, filterProspectRecords, prospectSoldQuantity } from '../utils/prospectMetrics';
 import type { Participant, AttendanceRecord, Prospect, ProspectStatus, TrainingSession, User } from '../types';
 import { BPO_CAMPAIGNS, normalizeCampaignName } from '../constants/campaigns';
 import {
@@ -108,8 +108,6 @@ const normalizedKey = (value: string) => value
   .replace(/\bempresas\b/gi, '')
   .replace(/[^a-zA-Z0-9]/g, '')
   .toLowerCase();
-
-const isSaleStatus = (status?: string) => ['venta', 'alta', 'ventaalta'].includes(normalizedKey(status || ''));
 
 const getSessionCode = (session: TrainingSession) =>
   session.nombre_generacion || session.generation_code || session.id;
@@ -249,11 +247,7 @@ export default function Prospectos({ currentUser, users, sessions, participants,
     () => filteredProspects.filter((prospect) => lastFiveDays.includes(prospect.fecha_registro)),
     [filteredProspects, lastFiveDays],
   );
-  const sales = ojtProspects.reduce((total, prospect) => {
-    if (!isSaleStatus(prospect.estado)) return total;
-    const quantity = Number(prospect.cantidad_productos);
-    return total + (Number.isFinite(quantity) && quantity > 0 ? quantity : 1);
-  }, 0);
+  const sales = ojtProspects.reduce((total, prospect) => total + prospectSoldQuantity(prospect), 0);
   const conversion = ojtProspects.length > 0 ? Math.round((sales / ojtProspects.length) * 100) : 0;
   const dailyData = useMemo(() => prospectComparison(
     filteredProspects,
@@ -266,7 +260,7 @@ export default function Prospectos({ currentUser, users, sessions, participants,
     const campaigns = new Map<string, { prospects: number; sales: number }>();
 
     filteredProspects.forEach((prospect) => {
-      const isSale = isSaleStatus(prospect.estado);
+      const soldQuantity = prospectSoldQuantity(prospect);
       const executiveKey = `${prospect.ejecutivo_inconcert || prospect.ejecutivo_dni}-${prospect.campana}`;
       const executive = executives.get(executiveKey) || {
         ejecutivo: prospect.ejecutivo_nombre,
@@ -275,12 +269,12 @@ export default function Prospectos({ currentUser, users, sessions, participants,
         ventas: 0,
       };
       executive.prospectos += 1;
-      if (isSale) executive.ventas += 1;
+      executive.ventas += soldQuantity;
       executives.set(executiveKey, executive);
 
       const campaign = campaigns.get(campaignKey(prospect.campana)) || { prospects: 0, sales: 0 };
       campaign.prospects += 1;
-      if (isSale) campaign.sales += 1;
+      campaign.sales += soldQuantity;
       campaigns.set(campaignKey(prospect.campana), campaign);
     });
 
